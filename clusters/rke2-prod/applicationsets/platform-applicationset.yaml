@@ -38,7 +38,7 @@ spec:
       project: monitoring-platform
       sources:
         - repoURL: '{{chartRepo}}'
-          chart: '{{chart}} '
+          chart: '{{chart}}'
           targetRevision: '{{chartVersion}}'
           helm:
             valueFiles:
