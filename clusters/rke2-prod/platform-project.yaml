@@ -6,7 +6,7 @@ metadata:
 spec:
   description: Shared monitoring platform components
   sourceRepos:
-    - https://github.com/SamirPanday/monitoring_argocd
+    - https://github.com/sajit21/monitoring_argocd
     - https://prometheus-community.github.io/helm-charts
     - https://grafana.github.io/helm-charts
     - https://seaweedfs.github.io/seaweedfs/helm
