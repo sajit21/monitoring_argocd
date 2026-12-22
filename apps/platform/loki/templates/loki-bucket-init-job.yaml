@@ -1,4 +1,3 @@
-
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -8,48 +7,95 @@ metadata:
     argocd.argoproj.io/hook: PreSync
     argocd.argoproj.io/hook-delete-policy: BeforeHookCreation,HookSucceeded
 spec:
-  backoffLimit: 5
-  activeDeadlineSeconds: 300
+  backoffLimit: 4
+  activeDeadlineSeconds: 600
   template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: loki-bucket-init
     spec:
-      restartPolicy: OnFailure
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
       containers:
-        - name: create-buckets
+        - name: bucket-init
           image: amazon/aws-cli:2
+          imagePullPolicy: IfNotPresent
           command:
             - /bin/sh
-            - -c
+            - -ec
             - |
               set -eu
 
               ENDPOINT="http://seaweedfs-s3.seaweed.svc:8333"
               REGION="us-east-1"
+              BUCKETS="loki-chunks loki-ruler loki-admin"
+
+              export AWS_DEFAULT_REGION="$REGION"
+              export AWS_EC2_METADATA_DISABLED=true
+              export AWS_PAGER=""
 
               echo "Waiting for SeaweedFS S3..."
 
               until aws --endpoint-url "$ENDPOINT" \
-                --region "$REGION" s3api list-buckets >/dev/null 2>&1
+                s3api list-buckets >/dev/null 2>&1
               do
                 sleep 5
               done
 
-              for BUCKET in loki-chunks loki-ruler loki-admin
-              do
+              for BUCKET in $BUCKETS; do
                 echo "Checking bucket: $BUCKET"
 
-                if aws --endpoint-url "$ENDPOINT" \
-                  --region "$REGION" \
-                  s3api head-bucket --bucket "$BUCKET" \
-                  >/dev/null 2>&1
-                then
-                  echo "Bucket already exists: $BUCKET"
-                else
-                  echo "Creating bucket: $BUCKET"
+                ERROR_FILE="$(mktemp)"
 
-                  aws --endpoint-url "$ENDPOINT" \
-                    --region "$REGION" \
-                    s3 mb "s3://$BUCKET"
+                if aws --endpoint-url "$ENDPOINT" \
+                  s3api head-bucket \
+                  --bucket "$BUCKET" \
+                  >/dev/null 2>"$ERROR_FILE"; then
+
+                  echo "Bucket already exists: $BUCKET"
+                  rm -f "$ERROR_FILE"
+                  continue
                 fi
+
+                ERROR="$(cat "$ERROR_FILE")"
+                rm -f "$ERROR_FILE"
+
+                case "$ERROR" in
+                  *"(404)"*|*"NoSuchBucket"*|*"Not Found"*)
+                    echo "Bucket missing. Creating: $BUCKET"
+
+                    aws --endpoint-url "$ENDPOINT" \
+                      s3api create-bucket \
+                      --bucket "$BUCKET"
+                    ;;
+                  *)
+                    echo "ERROR: Unable to check bucket $BUCKET"
+                    echo "$ERROR"
+                    exit 1
+                    ;;
+                esac
+
+                echo "Verifying bucket: $BUCKET"
+
+                ATTEMPT=0
+                until aws --endpoint-url "$ENDPOINT" \
+                  s3api head-bucket \
+                  --bucket "$BUCKET" >/dev/null 2>&1
+                do
+                  ATTEMPT=$((ATTEMPT + 1))
+
+                  if [ "$ATTEMPT" -ge 12 ]; then
+                    echo "ERROR: Bucket verification failed: $BUCKET"
+                    exit 1
+                  fi
+
+                  sleep 5
+                done
+
+                echo "Bucket ready: $BUCKET"
               done
 
               echo "All Loki buckets are ready."
@@ -66,3 +112,17 @@ spec:
                 secretKeyRef:
                   name: loki-s3
                   key: AWS_SECRET_ACCESS_KEY
+
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
+
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
