@@ -14,6 +14,7 @@ spec:
     - namespace: monitoring
       server: https://kubernetes.default.svc
     - namespace: seaweed
+      server: https://kubernetes.default.svc
   clusterResourceWhitelist:
     - group: ""
       kind: Namespace
