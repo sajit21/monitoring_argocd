@@ -1,21 +1,163 @@
-deploymentMode: SingleBinary
+# Loki Distributed (microservices) mode backed by SeaweedFS S3
+# SeaweedFS service lives in namespace `seaweed` (apps/object/seaweedfs).
+#
+# Before syncing:
+# - Create Secret `loki-s3` in namespace `monitoring` with keys
+#   `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` matching `seaweedfs-s3-admin`.
+# - Ensure buckets `loki-chunks`, `loki-ruler`, and `loki-admin` exist in SeaweedFS.
+# - Set a real chart version for `loki` in platform-applicationset.yaml (currently 0.0.0).
+
+deploymentMode: Distributed
+
+global:
+  # Inject AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY into all Loki components
+  extraEnvFrom:
+    - secretRef:
+        name: loki-s3
 
 loki:
-  auth_enabled: true
-  commonConfig:
-    replication_factor: 1
-  storage:
-    type: filesystem
-  limits_config:
-    retention_period: 30d
+  podSecurityContext:
+    runAsUser: 2000
+    runAsGroup: 2000
+    runAsNonRoot: true
+    fsGroup: 2000
+    seccompProfile:
+      type: RuntimeDefault
 
-singleBinary:
+  containerSecurityContext:
+    readOnlyRootFilesystem: true
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop:
+        - ALL
+
+  auth_enabled: false
+
+  commonConfig:
+    replication_factor: 3
+
+  storage:
+    type: s3
+    bucketNames:
+      chunks: loki-chunks
+      ruler: loki-ruler
+      admin: loki-admin
+    s3:
+      endpoint: http://seaweedfs-s3.seaweed.svc:8333
+      region: us-east-1
+      s3ForcePathStyle: true
+      insecure: true
+
+  storage_config:
+    filesystem:
+      directory: /var/loki/chunks
+
+  schemaConfig:
+    configs:
+      - from: "2024-04-01"
+        store: tsdb
+        object_store: filesystem
+        schema: v13
+        index:
+          prefix: loki_index_
+          period: 24h
+      - from: "2026-12-14"
+        store: tsdb
+        object_store: s3
+        schema: v13
+        index:
+          prefix: loki_index_
+          period: 24h
+
+  limits_config:
+    retention_period: 45d
+
+  compactor:
+    working_directory: /var/loki/compactor
+    retention_enabled: true
+    delete_request_store: s3
+
+# Distributed microservices
+distributor:
+  replicas: 2
+  maxUnavailable: 1
+
+ingester:
+  replicas: 3
+  zoneAwareReplication:
+    enabled: false
+  persistence:
+    enabled: true
+    claims:
+      - name: data
+        accessModes:
+          - ReadWriteOnce
+        # Size WAL storage for the longest acceptable SeaweedFS S3 outage
+        size: 10Gi
+        storageClass: longhorn
+
+querier:
+  replicas: 2
+  maxUnavailable: 1
+
+queryFrontend:
+  replicas: 2
+  maxUnavailable: 1
+
+queryScheduler:
+  replicas: 2
+
+indexGateway:
+  replicas: 2
+  maxUnavailable: 1
+  persistence:
+    enabled: true
+    storageClass: longhorn
+    accessModes:
+      - ReadWriteOnce
+    size: 5Gi
+
+compactor:
   replicas: 1
   persistence:
     enabled: true
     storageClass: longhorn
-    size: 50Gi
+    accessModes:
+      - ReadWriteOnce
+    size: 10Gi
 
+ruler:
+  enabled: false
+  replicas: 0
+
+# Disable non-Distributed deployment targets
+singleBinary:
+  replicas: 0
+read:
+  replicas: 0
+write:
+  replicas: 0
+backend:
+  replicas: 0
+
+# Reverse proxy entry point routing writes to distributors and reads to query-frontend
 gateway:
   enabled: true
+  replicas: 2
 
+chunksCache:
+  enabled: false
+resultsCache:
+  enabled: false
+
+lokiCanary:
+  enabled: false
+
+monitoring:
+  selfMonitoring:
+    enabled: false
+    grafanaAgent:
+      installOperator: false
+
+test:
+  enabled: false
