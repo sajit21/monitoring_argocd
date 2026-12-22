@@ -11,6 +11,7 @@ deploymentMode: Distributed
 
 global:
   # Inject AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY into all Loki components
+  dnsService: rke2-coredns-rke2-coredns   # confirm this name first
   extraEnvFrom:
     - secretRef:
         name: loki-s3
@@ -144,6 +145,8 @@ backend:
 gateway:
   enabled: true
   replicas: 2
+  nginxConfig:
+    enableIPv6: false
 
 chunksCache:
   enabled: false
