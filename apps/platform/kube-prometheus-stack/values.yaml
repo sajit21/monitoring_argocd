@@ -9,7 +9,7 @@ grafana:
     allowPrivilegeEscalation: false
     capabilities:
       drop:
-        - ALL
+        - ALLze
   service:
     type: ClusterIP
   sidecar:

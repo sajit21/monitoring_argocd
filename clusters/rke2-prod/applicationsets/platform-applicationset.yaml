@@ -25,6 +25,12 @@ spec:
             chartRepo: https://grafana.github.io/helm-charts
             chart: alloy
             chartVersion: 0.0.0
+          - name: seaweedfs
+            namespace: seaweed
+            path: apps/object/seaweedfs
+            chartRepo: https://seaweedfs.github.io/seaweedfs/helm
+            chart: seaweedfs
+            chartVersion: 4.57.0
   template:
     metadata:
       name: '{{name}}'

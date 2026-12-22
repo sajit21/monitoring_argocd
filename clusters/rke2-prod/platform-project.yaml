@@ -9,8 +9,11 @@ spec:
     - https://github.com/SamirPanday/monitoring_argocd
     - https://prometheus-community.github.io/helm-charts
     - https://grafana.github.io/helm-charts
+    - https://seaweedfs.github.io/seaweedfs/helm
   destinations:
     - namespace: monitoring
+      server: https://kubernetes.default.svc
+    - namespace: seaweed
       server: https://kubernetes.default.svc
   clusterResourceWhitelist:
     - group: ""
