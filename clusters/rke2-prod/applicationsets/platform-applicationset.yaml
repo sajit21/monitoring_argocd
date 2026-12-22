@@ -16,7 +16,7 @@ spec:
           - name: loki
             namespace: monitoring
             path: apps/platform/loki
-            chartRepo: https://grafana.github.io/helm-charts
+            chartRepo: https://grafana-community.github.io/helm-charts
             chart: loki
             chartVersion: 21.6.5
           - name: alloy
