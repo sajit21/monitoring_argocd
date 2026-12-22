@@ -2,4 +2,4 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
 resources:
-  - templates/loki-bucket-init-job.yaml
+  - loki-bucket-init-job.yaml

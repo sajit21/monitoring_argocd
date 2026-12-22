@@ -17,6 +17,10 @@ spec:
       restartPolicy: Never
       automountServiceAccountToken: false
       securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
         seccompProfile:
           type: RuntimeDefault
       containers:
@@ -33,6 +37,7 @@ spec:
               REGION="us-east-1"
               BUCKETS="loki-chunks loki-ruler loki-admin"
 
+              export HOME="/tmp"
               export AWS_DEFAULT_REGION="$REGION"
               export AWS_EC2_METADATA_DISABLED=true
               export AWS_PAGER=""
