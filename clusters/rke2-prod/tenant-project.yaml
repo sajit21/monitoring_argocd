@@ -6,7 +6,7 @@
 # spec:
 #   description: Tenant namespaces and monitoring resources
 #   sourceRepos:
-#     - https://github.com/SamirPanday/monitoring_argocd
+#     - https://github.com/sajit21/monitoring_argocd
 #   destinations:
 #     - namespace: "*"
 #       server: https://kubernetes.default.svc

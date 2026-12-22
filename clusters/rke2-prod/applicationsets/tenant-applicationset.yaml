@@ -6,7 +6,7 @@
 # spec:
 #   generators:
 #     - git:
-#         repoURL: https://github.com/SamirPanday/monitoring_argocd
+#         repoURL: https://github.com/sajit21/monitoring_argocd
 #         revision: main
 #         directories:
 #           - path: tenants/*
@@ -18,13 +18,13 @@
 #     spec:
 #       project: monitoring-tenants
 #       sources:
-#         - repoURL: https://github.com/SamirPanday/monitoring_argocd
+#         - repoURL: https://github.com/sajit21/monitoring_argocd
 #           targetRevision: main
 #           path: charts/tenant
 #           helm:
 #             valueFiles:
 #               - '$values/{{path}}/tenant.yaml'
-#         - repoURL: https://github.com/SamirPanday/monitoring_argocd
+#         - repoURL: https://github.com/sajit21/monitoring_argocd
 #           targetRevision: main
 #           ref: values
 #       destination:
