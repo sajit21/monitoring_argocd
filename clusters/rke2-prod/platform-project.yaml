@@ -15,24 +15,11 @@ spec:
       server: https://kubernetes.default.svc
     - namespace: seaweed
       server: https://kubernetes.default.svc
+    - namespace: kube-system
+      server: https://kubernetes.default.svc
   clusterResourceWhitelist:
-    - group: ""
-      kind: Namespace
-
-    - group: apiextensions.k8s.io
-      kind: CustomResourceDefinition
-
-    - group: rbac.authorization.k8s.io
-      kind: ClusterRole
-
-    - group: rbac.authorization.k8s.io
-      kind: ClusterRoleBinding
-
-    - group: admissionregistration.k8s.io
-      kind: MutatingWebhookConfiguration
-
-    - group: admissionregistration.k8s.io
-      kind: ValidatingWebhookConfiguration
+    - group: "*"
+      kind: "*"
   namespaceResourceWhitelist:
     - group: "*"
       kind: "*"
