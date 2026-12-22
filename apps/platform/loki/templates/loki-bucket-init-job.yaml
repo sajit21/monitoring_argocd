@@ -3,11 +3,10 @@ kind: Job
 metadata:
   name: loki-bucket-init
   namespace: monitoring
-  annotations:
-    argocd.argoproj.io/hook: PreSync
-    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation,HookSucceeded
+  labels:
+    app.kubernetes.io/name: loki-bucket-init
 spec:
-  backoffLimit: 4
+  backoffLimit: 6
   activeDeadlineSeconds: 600
   template:
     metadata:
@@ -23,110 +22,111 @@ spec:
         fsGroup: 1000
         seccompProfile:
           type: RuntimeDefault
+      volumes:
+        - name: tmp
+          emptyDir: {}
       containers:
         - name: bucket-init
-          image: amazon/aws-cli:2
+          image: curlimages/curl:8.12.0
           imagePullPolicy: IfNotPresent
           command:
             - /bin/sh
-            - -ec
+            - -eu
+            - -c
             - |
-              set -eu
-
               ENDPOINT="http://seaweedfs-s3.seaweed.svc:8333"
-              REGION="us-east-1"
+              SIG="aws:amz:us-east-1:s3"
               BUCKETS="loki-chunks loki-ruler loki-admin"
+              RESP="/tmp/resp.xml"
 
-              export HOME="/tmp"
-              export AWS_DEFAULT_REGION="$REGION"
-              export AWS_EC2_METADATA_DISABLED=true
-              export AWS_PAGER=""
+              s3_curl() {
+                printf 'user = "%s:%s"\n' "$AWS_ACCESS_KEY_ID" "$AWS_SECRET_ACCESS_KEY" | \
+                  curl -sS --max-time 15 --config - --aws-sigv4 "$SIG" "$@"
+              }
 
-              echo "Waiting for SeaweedFS S3..."
-
-              until aws --endpoint-url "$ENDPOINT" \
-                s3api list-buckets >/dev/null 2>&1
-              do
+              echo "Waiting for SeaweedFS S3 at $ENDPOINT ..."
+              READY=0
+              for ATTEMPT in $(seq 1 36); do
+                CODE="$(s3_curl -o "$RESP" -w "%{http_code}" "$ENDPOINT/" || true)"
+                [ -n "$CODE" ] || CODE="000"
+                if [ "$CODE" = "200" ]; then
+                  READY=1
+                  echo "SeaweedFS S3 is reachable and authenticated (HTTP $CODE)."
+                  break
+                fi
+                echo "Attempt $ATTEMPT/36: HTTP $CODE"
+                cat "$RESP" 2>/dev/null || true
+                echo ""
                 sleep 5
               done
 
+              if [ "$READY" != "1" ]; then
+                echo "ERROR: SeaweedFS S3 not ready after 3 minutes."
+                exit 1
+              fi
+
               for BUCKET in $BUCKETS; do
-                echo "Checking bucket: $BUCKET"
-
-                ERROR_FILE="$(mktemp)"
-
-                if aws --endpoint-url "$ENDPOINT" \
-                  s3api head-bucket \
-                  --bucket "$BUCKET" \
-                  >/dev/null 2>"$ERROR_FILE"; then
-
-                  echo "Bucket already exists: $BUCKET"
-                  rm -f "$ERROR_FILE"
-                  continue
-                fi
-
-                ERROR="$(cat "$ERROR_FILE")"
-                rm -f "$ERROR_FILE"
-
-                case "$ERROR" in
-                  *"(404)"*|*"NoSuchBucket"*|*"Not Found"*)
-                    echo "Bucket missing. Creating: $BUCKET"
-
-                    aws --endpoint-url "$ENDPOINT" \
-                      s3api create-bucket \
-                      --bucket "$BUCKET"
+                echo "Ensuring bucket: $BUCKET"
+                CODE="$(s3_curl -X PUT -o "$RESP" -w "%{http_code}" "$ENDPOINT/$BUCKET")"
+                case "$CODE" in
+                  200|201)
+                    echo "Created bucket: $BUCKET (HTTP $CODE)"
+                    ;;
+                  409)
+                    echo "Bucket already exists: $BUCKET (HTTP $CODE)"
                     ;;
                   *)
-                    echo "ERROR: Unable to check bucket $BUCKET"
-                    echo "$ERROR"
+                    echo "ERROR: Failed to create bucket $BUCKET (HTTP $CODE)"
+                    cat "$RESP" 2>/dev/null || true
+                    echo ""
                     exit 1
                     ;;
                 esac
+              done
 
-                echo "Verifying bucket: $BUCKET"
+              echo "Verifying buckets..."
+              CODE="$(s3_curl -o "$RESP" -w "%{http_code}" "$ENDPOINT/")"
+              if [ "$CODE" != "200" ]; then
+                echo "ERROR: Failed to list buckets (HTTP $CODE)"
+                cat "$RESP" 2>/dev/null || true
+                echo ""
+                exit 1
+              fi
 
-                ATTEMPT=0
-                until aws --endpoint-url "$ENDPOINT" \
-                  s3api head-bucket \
-                  --bucket "$BUCKET" >/dev/null 2>&1
-                do
-                  ATTEMPT=$((ATTEMPT + 1))
-
-                  if [ "$ATTEMPT" -ge 12 ]; then
-                    echo "ERROR: Bucket verification failed: $BUCKET"
-                    exit 1
-                  fi
-
-                  sleep 5
-                done
-
-                echo "Bucket ready: $BUCKET"
+              for BUCKET in $BUCKETS; do
+                if grep -q "<Name>${BUCKET}</Name>" "$RESP"; then
+                  echo "Verified bucket: $BUCKET"
+                else
+                  echo "ERROR: Bucket missing after creation: $BUCKET"
+                  cat "$RESP" 2>/dev/null || true
+                  exit 1
+                fi
               done
 
               echo "All Loki buckets are ready."
-
           env:
             - name: AWS_ACCESS_KEY_ID
               valueFrom:
                 secretKeyRef:
                   name: loki-s3
                   key: AWS_ACCESS_KEY_ID
-
             - name: AWS_SECRET_ACCESS_KEY
               valueFrom:
                 secretKeyRef:
                   name: loki-s3
                   key: AWS_SECRET_ACCESS_KEY
-
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
           resources:
             requests:
-              cpu: 50m
-              memory: 64Mi
+              cpu: 25m
+              memory: 32Mi
             limits:
-              cpu: 250m
-              memory: 256Mi
-
+              cpu: 100m
+              memory: 64Mi
           securityContext:
+            readOnlyRootFilesystem: true
             allowPrivilegeEscalation: false
             capabilities:
               drop:

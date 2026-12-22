@@ -1,20 +1,20 @@
-# apiVersion: argoproj.io/v1alpha1
-# kind: Application
-# metadata:
-#   name: loki-bucket-init
-#   namespace: argocd
-# spec:
-#   project: monitoring-platform
-#   source:
-#     repoURL: https://github.com/sajit21/monitoring_argocd
-#     targetRevision: main
-#     path: apps/platform/loki/templates
-#   destination:
-#     server: https://kubernetes.default.svc
-#     namespace: monitoring
-#   syncPolicy:
-#     automated:
-#       prune: true
-#       selfHeal: true
-#     syncOptions:
-#       - CreateNamespace=true
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: loki-bucket-init
+  namespace: argocd
+spec:
+  project: monitoring-platform
+  source:
+    repoURL: https://github.com/sajit21/monitoring_argocd
+    targetRevision: main
+    path: apps/platform/loki/templates
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
