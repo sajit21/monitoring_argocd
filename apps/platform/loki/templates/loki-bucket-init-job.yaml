@@ -1,0 +1,68 @@
+
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: loki-bucket-init
+  namespace: monitoring
+  annotations:
+    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation,HookSucceeded
+spec:
+  backoffLimit: 5
+  activeDeadlineSeconds: 300
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: create-buckets
+          image: amazon/aws-cli:2
+          command:
+            - /bin/sh
+            - -c
+            - |
+              set -eu
+
+              ENDPOINT="http://seaweedfs-s3.seaweed.svc:8333"
+              REGION="us-east-1"
+
+              echo "Waiting for SeaweedFS S3..."
+
+              until aws --endpoint-url "$ENDPOINT" \
+                --region "$REGION" s3api list-buckets >/dev/null 2>&1
+              do
+                sleep 5
+              done
+
+              for BUCKET in loki-chunks loki-ruler loki-admin
+              do
+                echo "Checking bucket: $BUCKET"
+
+                if aws --endpoint-url "$ENDPOINT" \
+                  --region "$REGION" \
+                  s3api head-bucket --bucket "$BUCKET" \
+                  >/dev/null 2>&1
+                then
+                  echo "Bucket already exists: $BUCKET"
+                else
+                  echo "Creating bucket: $BUCKET"
+
+                  aws --endpoint-url "$ENDPOINT" \
+                    --region "$REGION" \
+                    s3 mb "s3://$BUCKET"
+                fi
+              done
+
+              echo "All Loki buckets are ready."
+
+          env:
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: loki-s3
+                  key: AWS_ACCESS_KEY_ID
+
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: loki-s3
+                  key: AWS_SECRET_ACCESS_KEY
