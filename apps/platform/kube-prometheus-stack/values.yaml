@@ -89,3 +89,4 @@ prometheus-node-exporter:
     runAsGroup: 65534
   containerSecurityContext:
     readOnlyRootFilesystem: true
+    
