@@ -1,10 +1,14 @@
 grafana:
   enabled: true
+  initChownData:
+    enabled: false
   securityContext:
     runAsNonRoot: true
     runAsUser: 472
     runAsGroup: 472
     fsGroup: 472
+    seccompProfile:
+      type: RuntimeDefault
   containerSecurityContext:
     allowPrivilegeEscalation: false
     capabilities:
@@ -15,6 +19,16 @@ grafana:
   sidecar:
     dashboards:
       enabled: true
+    securityContext:
+      allowPrivilegeEscalation: false
+      runAsNonRoot: true
+      runAsUser: 472
+      runAsGroup: 472
+      seccompProfile:
+        type: RuntimeDefault
+      capabilities:
+        drop:
+          - ALL
   persistence:
     enabled: true
     storageClassName: longhorn
